@@ -15,7 +15,9 @@ import argparse
 import itertools
 import math
 import re
-from datetime import datetime
+import struct
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -28,11 +30,102 @@ SIDEREAL = 15.041  # arcsec of sky per second of time
 
 
 # ---------- stage 1: load frames and times ----------
+class Tiff:
+    """Just enough of a TIFF reader to get at tags. A DNG is a TIFF file: an 8-byte header (byte
+    order, then where the first tag list "IFD0" starts), and each IFD is a count followed by
+    12-byte entries: tag, type, count, and 4 bytes holding the value itself if it fits, or else
+    where in the file the value is."""
+    SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8}     # bytes per item, by type
+
+    def __init__(self, f):
+        self.f = f
+        head = f.read(8)
+        self.e = {b"II": "<", b"MM": ">"}[head[:2]]               # Intel or Motorola byte order
+        self.first = self.u32(head[4:8])
+
+    def u32(self, raw):
+        return struct.unpack(self.e + "I", raw)[0]
+
+    def ifd(self, offset):
+        self.f.seek(offset)
+        n, = struct.unpack(self.e + "H", self.f.read(2))
+        tags = {}
+        for _ in range(n):
+            tag, typ, cnt, raw = struct.unpack(self.e + "HHI4s", self.f.read(12))
+            tags[tag] = (typ, cnt, raw)
+        return tags
+
+    def data(self, entry):
+        """The bytes of a tag's value, wherever they are stored."""
+        typ, cnt, raw = entry
+        size = self.SIZE.get(typ, 1) * cnt
+        if size <= 4:
+            return raw[:size]
+        self.f.seek(self.u32(raw))
+        return self.f.read(size)
+
+    def text(self, entry):
+        return self.data(entry).split(b"\0")[0].decode("ascii", "replace").strip() if entry else ""
+
+    def rationals(self, entry):
+        v = struct.unpack(self.e + "%dI" % (2 * entry[1]), self.data(entry))
+        return [v[i] / v[i + 1] if v[i + 1] else 0.0 for i in range(0, len(v), 2)]
+
+
+def exif_time(path: Path):
+    """Capture time from the DNG's EXIF tags: DateTimeOriginal (0x9003, "2027:01:01 00:32:44"),
+    plus SubSecTimeOriginal (0x9291, the fraction of a second) and OffsetTimeOriginal (0x9011,
+    the time zone, "+05:30") when the camera wrote them. They sit in the Exif tag list, which
+    IFD0 points to with tag 0x8769. Falls back to IFD0's DateTime (0x0132). Returns
+    (unix time, has sub-seconds), or None if the file has no usable time."""
+    try:
+        with open(path, "rb") as f:
+            t = Tiff(f)
+            ifd0 = t.ifd(t.first)
+            ex = t.ifd(t.u32(ifd0[0x8769][2])) if 0x8769 in ifd0 else {}
+            stamp = t.text(ex.get(0x9003)) or t.text(ifd0.get(0x0132))
+            if not stamp:
+                return None
+            when = datetime.strptime(stamp[:19], "%Y:%m:%d %H:%M:%S")
+            sub = "".join(ch for ch in t.text(ex.get(0x9291)) if ch.isdigit())
+            zone = re.fullmatch(r"([+-])(\d{2}):?(\d{2})", t.text(ex.get(0x9011)))
+    except (OSError, KeyError, ValueError, struct.error):
+        return None
+    if zone:                             # the camera said which time zone; otherwise use this Mac's
+        sign = 1 if zone[1] == "+" else -1
+        when = when.replace(tzinfo=timezone(sign * timedelta(hours=int(zone[2]), minutes=int(zone[3]))))
+    return when.timestamp() + (float("0." + sub) if sub else 0.0), bool(sub)
+
+
+@lru_cache(maxsize=None)
+def _time_info(path: str, mtime: float):
+    name = Path(path).name
+    m = STAMP.search(name)
+    if m:                                # the iPhone capture app's names carry the time to 1 ms
+        return datetime.strptime(m.group(1), "%d-%b-%Y_%H.%M.%S.%f").timestamp(), "file name", True
+    got = exif_time(Path(path))
+    if got:
+        return got[0], "EXIF", got[1]
+    raise ValueError(f"no capture time in the file name or the EXIF of {name}")
+
+
+def time_info(path: Path):
+    """(unix time, where it came from, sub-second precision?) for one frame.
+    The file name wins when it has a time, so a folder never mixes the two sources
+    (they can differ by a constant fraction of a second, which is harmless on its own)."""
+    return _time_info(str(path), path.stat().st_mtime)
+
+
 def frame_time(path: Path) -> float:
-    m = STAMP.search(path.name)
-    if not m:
-        raise ValueError(f"no timestamp in filename: {path.name}")
-    return datetime.strptime(m.group(1), "%d-%b-%Y_%H.%M.%S.%f").timestamp()
+    return time_info(path)[0]
+
+
+def has_time(path: Path) -> bool:
+    try:
+        time_info(path)
+        return True
+    except (ValueError, OSError):
+        return False
 
 
 def load_gray(path: Path) -> np.ndarray:
@@ -311,11 +404,18 @@ def main():
     ap.add_argument("--lon", type=float, help="your longitude, east positive (needed with --object/--coords)")
     a = ap.parse_args()
 
-    files = sorted((p for p in a.folder.iterdir() if p.suffix.lower() == ".dng"), key=frame_time)[::a.every]
+    dngs = [p for p in a.folder.iterdir() if p.suffix.lower() == ".dng"]
+    files = sorted((p for p in dngs if has_time(p)), key=frame_time)
+    if len(files) < len(dngs):
+        print(f"  note: skipped {len(dngs) - len(files)} DNG(s) with no capture time in the name or EXIF")
+    files = files[::a.every]
     if a.max_frames:
         files = files[:a.max_frames]
     if len(files) < 3:
-        raise SystemExit("need at least 3 DNG frames")
+        raise SystemExit("need at least 3 DNG frames with a capture time (in the file name or the EXIF)")
+    _, source, precise = time_info(files[0])
+    print(f"Frame times from the {source}" + ("" if precise else
+          " (whole seconds only: speeds get a little noisier, long runs average it out)"))
 
     if (a.object or a.coords) and (a.lat is None or a.lon is None):
         raise SystemExit("--object/--coords need your location: pass --lat and --lon")

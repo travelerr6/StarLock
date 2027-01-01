@@ -79,7 +79,7 @@ export async function pickFolder(kind) {
   if (!path) return;
   await loadFolders();
   if (app.folders.some((f) => f.name === path)) app.forms[kind].folder = path;
-  else app.error = "No DNG frames with a timestamp in their names were found in that folder.";
+  else app.error = "No DNG frames with a capture time were found in that folder (StarLock reads it from the EXIF or the file name).";
 }
 
 // ---------- runs ----------

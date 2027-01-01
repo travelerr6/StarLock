@@ -12,6 +12,7 @@ How the app fits together (three layers):
      draws the graphs itself. `npm run build` in ui/ puts the finished screens in ui/dist/, served here.
 """
 import math
+import struct
 import json
 import os
 import re
@@ -42,7 +43,7 @@ else:
 DATA = Path(os.environ.get("STARLOCK_DATA", Path.home() / "Desktop" / "drift" / "data"))  # your f1, f2, ...
 RUNS = SUPPORT / "runs"
 PICKED = SUPPORT / "folders.json"       # folders you chose with the app's folder picker
-import drift                            # noqa: E402  (reuse frame_time and SIDEREAL, nothing else)
+import drift                            # noqa: E402  (reuse its frame clock and TIFF reader)
 
 # ---------- where on Earth you are ----------
 # Found automatically, best source first:
@@ -71,38 +72,24 @@ def save_site(lat, lon, source):
 
 
 def gps_from_dng(path):
-    """Latitude/longitude from a DNG's GPS tags, or None. A DNG is a TIFF file: a header pointing to a
-    list of tags (IFD0); tag 0x8825 points to the GPS list, whose tags 1-4 are N/S, latitude, E/W,
-    longitude (each angle as three fractions: degrees, minutes, seconds)."""
-    import struct
+    """Latitude/longitude from a DNG's GPS tags, or None. IFD0's tag 0x8825 points to the GPS
+    list, whose tags 1-4 are N/S, latitude, E/W, longitude (each angle as three fractions:
+    degrees, minutes, seconds). The TIFF reading itself is drift.Tiff, shared with the EXIF clock."""
     try:
         with open(path, "rb") as f:
-            head = f.read(8)
-            e = {b"II": "<", b"MM": ">"}[head[:2]]
-            def ifd(off):
-                f.seek(off)
-                n, = struct.unpack(e + "H", f.read(2))
-                tags = {}
-                for _ in range(n):
-                    tag, typ, cnt, val = struct.unpack(e + "HHI4s", f.read(12))
-                    tags[tag] = (typ, cnt, val)
-                return tags
-            def rationals(val, cnt):
-                f.seek(struct.unpack(e + "I", val)[0])
-                v = struct.unpack(e + "%dI" % (2 * cnt), f.read(8 * cnt))
-                return [v[i] / v[i + 1] if v[i + 1] else 0.0 for i in range(0, len(v), 2)]
-            gps_at = ifd(struct.unpack(e + "I", head[4:8])[0]).get(0x8825)
+            t = drift.Tiff(f)
+            gps_at = t.ifd(t.first).get(0x8825)
             if not gps_at:
                 return None
-            g = ifd(struct.unpack(e + "I", gps_at[2])[0])
+            g = t.ifd(t.u32(gps_at[2]))
             if not all(k in g for k in (1, 2, 3, 4)):
                 return None
-            lat = sum(x / 60 ** i for i, x in enumerate(rationals(g[2][2], 3)))
-            lon = sum(x / 60 ** i for i, x in enumerate(rationals(g[4][2], 3)))
-            lat *= -1 if g[1][2][:1] == b"S" else 1
-            lon *= -1 if g[3][2][:1] == b"W" else 1
+            lat = sum(x / 60 ** i for i, x in enumerate(t.rationals(g[2])))
+            lon = sum(x / 60 ** i for i, x in enumerate(t.rationals(g[4])))
+            lat *= -1 if t.text(g[1])[:1] == "S" else 1
+            lon *= -1 if t.text(g[3])[:1] == "W" else 1
             return dict(lat=lat, lon=lon, source="photos") if (lat or lon) else None
-    except (OSError, KeyError, struct.error):
+    except (OSError, KeyError, ValueError, struct.error):
         return None
 
 # Bright stars we have used, RA/Dec in degrees (J2000 is plenty for drift work).
@@ -157,7 +144,9 @@ def star_info(star, folder):
 
 # ---------- folders ----------
 def frames(folder):
-    return sorted((p for p in Path(folder).iterdir() if p.suffix.lower() == ".dng"), key=drift.frame_time)
+    """The folder's DNGs that have a capture time (file name or EXIF), oldest first."""
+    return sorted((p for p in Path(folder).iterdir() if p.suffix.lower() == ".dng" and drift.has_time(p)),
+                  key=drift.frame_time)
 
 
 def picked():

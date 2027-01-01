@@ -27,7 +27,7 @@ Not sure? Apple menu → About This Mac: "Chip: Apple M…" means Apple Silicon;
 2. **Measure:** record 10–20 min of the same star with the motor **on**, and run.
 3. **Fix:** the report tells you which way to turn the mount, whether the motor is fast or slow, and when the worm gear lurches.
 
-Frames must be DNGs with the capture time in the file name (e.g. `…_01-Jan-2027_00.32.44.073.DNG`).
+Frames must be DNG files. StarLock reads each frame's capture time from its EXIF, or from the file name if it has one (e.g. `…_01-Jan-2027_00.32.44.073.DNG`).
 
 ## License
 
