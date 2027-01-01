@@ -1,0 +1,8 @@
+numpy
+scipy
+scikit-image
+rawpy
+matplotlib
+flask
+pywebview
+pyinstaller

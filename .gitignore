@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+# build output
+app/
+build/
+starlock/ui/dist/
+starlock/ui/node_modules/
+starlock/runs/
+starlock/folders.json
+starlock/icon/StarLock.iconset/
+starlock/icon/icon_1024.png
+# frames and results (large, personal)
+data/
+*.DNG
+*.dng
+drift.csv
+drift.png
+.DS_Store
+starlock/settings.json
