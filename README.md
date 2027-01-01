@@ -4,13 +4,21 @@ A Mac app for drift alignment in phone-at-eyepiece astrophotography. From two sh
 star, it measures the polar-alignment error, the RA motor's speed and the worm-gear lurch, and tells
 you which way to turn the mount.
 
-## Setup
+## Download
+
+Get the latest app from [Releases](https://github.com/travelerr6/StarLock/releases): pick the Apple Silicon
+or Intel zip, unzip, drag StarLock into Applications. The first time, macOS blocks it because it isn't
+signed through Apple's paid programme: open **System Settings → Privacy & Security → Open Anyway**.
+
+## Build from source
+
+### Setup
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 (cd starlock/ui && npm ci)
 ```
 
-## Build and run
+### Build and run
 ```
 ./build_app.sh                       # builds app/StarLock.app (about 2 min, 124 MB)
 open app/StarLock.app                # or drag it into Applications
@@ -22,9 +30,9 @@ Use "Choose…" next to a folder list to open a folder of frames. Run results ar
 ~/Library/Application Support/StarLock/. By default the app also lists the folders in
 ~/Desktop/drift/data; set `STARLOCK_DATA=/path/to/frames` to use another folder.
 
-If macOS says the app is from an unidentified developer: right-click it → Open → Open (only once).
+If macOS blocks the app: System Settings → Privacy & Security → Open Anyway (only once).
 
-## Working on it
+### Working on it
 ```
 .venv/bin/python starlock/desktop.py                  # run the app without building
 
@@ -42,3 +50,15 @@ STARLOCK_DEV=1 .venv/bin/python starlock/desktop.py
   the charts, `src/style.css` the design.
 - `starlock/icon/`: the app icon (icon.html, rendered to StarLock.icns).
 - `build_app.sh`: PyInstaller build.
+
+## Releasing a new version
+
+Push a version tag; GitHub Actions builds the Intel and Apple Silicon apps and publishes the release:
+```
+git tag v0.2.0 && git push origin v0.2.0
+```
+Release notes shown on the download page: `.github/release-notes.md`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

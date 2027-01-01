@@ -1,0 +1,23 @@
+## Download
+
+| Your Mac | File |
+|---|---|
+| Apple Silicon (M1, M2, M3, M4…) | `StarLock-…-mac-apple-silicon.zip` |
+| Intel | `StarLock-…-mac-intel.zip` |
+
+Not sure? Apple menu → About This Mac: "Chip: Apple M…" means Apple Silicon; "Processor: Intel" means Intel.
+
+## Install
+
+1. Unzip and drag **StarLock** into **Applications**.
+2. Open it. macOS will say it can't verify the app, because StarLock is free and open source, not signed through Apple's paid developer programme.
+3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to StarLock. You only need to do this once.
+4. Allow **Location Services** when asked: StarLock uses your location to work out where the star is in your sky. It never leaves your Mac.
+
+## Use
+
+1. **Calibrate:** record a 30–60 s clip of a bright star with the RA motor **off**, choose the folder, and run.
+2. **Measure:** record 10–20 min of the same star with the motor **on**, and run.
+3. **Fix:** the report tells you which way to turn the mount, whether the motor is fast or slow, and when the worm gear lurches.
+
+Frames must be DNGs with the capture time in the file name (e.g. `…_01-Jan-2027_00.32.44.073.DNG`).

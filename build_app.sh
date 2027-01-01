@@ -15,11 +15,14 @@ P="$PWD"
   --add-data "$P/starlock/ui/dist:dist" \
   --distpath "$P/app" --workpath "$P/build/work" --specpath "$P/build" \
   "$P/starlock/desktop.py"
-# macOS only shows the location prompt if the app says why it wants the location
+# Info.plist entries PyInstaller doesn't set (add each one, or change it if it's already there)
 PL="$P/app/StarLock.app/Contents/Info.plist"
+plist() { /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$1 $2" "$PL"; }
 WHY="StarLock uses your location to work out where the star is in your sky (hour angle and altitude). It stays on this Mac."
-/usr/libexec/PlistBuddy -c "Add :NSLocationUsageDescription string $WHY" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSLocationUsageDescription $WHY" "$PL"
-/usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string $WHY" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSLocationWhenInUseUsageDescription $WHY" "$PL"
+plist NSLocationUsageDescription "$WHY"            # macOS only shows the location prompt if the app says why
+plist NSLocationWhenInUseUsageDescription "$WHY"
+plist CFBundleShortVersionString "${VERSION:-0.0.0-dev}"   # version in Get Info (the release workflow sets it from the tag)
+plist CFBundleVersion "${VERSION:-0.0.0}"
 codesign --force --deep --sign - "$P/app/StarLock.app"    # re-seal after editing Info.plist
 echo
 echo "Built: $P/app/StarLock.app  (drag it to Applications if you like)"

@@ -1,0 +1,64 @@
+# Builds StarLock.app on GitHub's Mac machines and publishes a release.
+# Trigger it by pushing a version tag:   git tag v0.1.0 && git push origin v0.1.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:        # "Run workflow" button: builds and keeps the zips as artifacts, no release
+
+permissions:
+  contents: write           # lets the release job create the release
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15          # Apple Silicon (M1–M4)
+            arch: apple-silicon
+          - runner: macos-15-intel    # Intel (GitHub's last Intel runner, until about Aug 2027)
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          cd starlock/ui && npm ci
+      - name: Build StarLock.app
+        run: VERSION="${GITHUB_REF_NAME#v}" ./build_app.sh
+      - name: Zip
+        run: |
+          NAME="StarLock-${GITHUB_REF_NAME}-mac-${{ matrix.arch }}.zip"
+          ditto -c -k --keepParent app/StarLock.app "$NAME"   # ditto keeps the app bundle intact
+          echo "ZIP=$NAME" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP }}
+          path: ${{ env.ZIP }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "StarLock $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md
