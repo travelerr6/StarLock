@@ -61,4 +61,12 @@ Release notes shown on the download page: `.github/release-notes.md`.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Copyright (C) 2027 travelerr6
+
+StarLock is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+In short: anyone may use, study, change and share StarLock, but anyone who distributes it, changed or
+not, must release the complete source code under the same GPL-3.0 license. Nobody can turn it into a
+closed product.

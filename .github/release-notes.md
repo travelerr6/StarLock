@@ -21,3 +21,7 @@ Not sure? Apple menu → About This Mac: "Chip: Apple M…" means Apple Silicon;
 3. **Fix:** the report tells you which way to turn the mount, whether the motor is fast or slow, and when the worm gear lurches.
 
 Frames must be DNGs with the capture time in the file name (e.g. `…_01-Jan-2027_00.32.44.073.DNG`).
+
+## License
+
+StarLock is free software under the [GNU GPL v3](https://github.com/travelerr6/StarLock/blob/main/LICENSE).
