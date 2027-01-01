@@ -18,6 +18,7 @@ const ICON = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   alert: '<path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
   ruler: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
 };
 const icon = (name, size = 18) =>
@@ -170,7 +171,7 @@ async function runJob(side, onDone) {
       const where = j.info ? `${q.star === "custom" ? "Star" : q.star} · HA ${sgn(j.info.ha)}° (${j.info.target}) · alt ${j.info.alt.toFixed(0)}°` : "";
       box.innerHTML = `<div class="prog-top"><span><b>${p > 0 ? Math.round(p * 100) + "%" : "Loading frames"}</b> · ${mmss(secs)}${eta}</span><span>${where}</span></div>
         <div class="bar-outer"><div class="bar-inner" style="width:${Math.max(3, p * 100).toFixed(0)}%"></div></div>`;
-      if (j.status === "done") { box.hidden = true; onDone(j); history.replaceState(null, "", `#${side}=${id}`); break; }
+      if (j.status === "done") { box.hidden = true; onDone(j); history.replaceState(null, "", `#${side}=${id}`); refreshCount(); break; }
       if (j.status === "error") {
         box.innerHTML = `<div class="error">drift.py stopped: ${j.error}</div><details><summary>Full output</summary><pre>${j.log.join("\n")}</pre></details>`;
         break;
@@ -189,8 +190,8 @@ $("off-run").addEventListener("click", () => runJob("off", showCalibration));
 $("on-run").addEventListener("click", () => runJob("on", showMeasurement));
 
 // ---------- 3. calibration result ----------
-function showCalibration(j, scroll = true) {
-  const r = j.result, box = $("off-result");
+function showCalibration(j, scroll = true, box = $("off-result")) {
+  const r = j.result, live = box.id === "off-result";
   const north = (((r.west - 90 + 180) % 360) + 360) % 360 - 180;
   box.hidden = false;
   box.classList.remove("fade-in"); void box.offsetWidth; box.classList.add("fade-in");
@@ -218,7 +219,7 @@ function showCalibration(j, scroll = true) {
         <p class="note">The picture is rotated 180° by the Newtonian, not mirrored, so north is west turned 90° counter-clockwise.</p>
       </div>
     </div>`;
-  pathChart($("c-path"), { x: r.x, y: r.y, west: r.west });
+  pathChart(box.querySelector("#c-path"), { x: r.x, y: r.y, west: r.west });
   const use = () => {
     const sc = box.querySelector("input[name=sc]:checked").value;
     $("on-west").value = r.west.toFixed(1);
@@ -226,6 +227,12 @@ function showCalibration(j, scroll = true) {
     localStorage.setItem("drift-cal", JSON.stringify({ west: r.west.toFixed(1), scale: sc }));
     setStep(2, [1]);
   };
+  if (!live) {             // from History: the button also takes you back to the Analyse tab
+    box.querySelector("#use-cal").addEventListener("click", () => { use(); showView("analyse"); $("step2").scrollIntoView({ behavior: "smooth", block: "center" }); });
+    box.querySelectorAll("input[name=sc]").forEach((i) => i.addEventListener("change", use));
+    if (scroll) box.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
   use();
   box.querySelectorAll("input[name=sc]").forEach((i) => i.addEventListener("change", use));
   $("use-cal").addEventListener("click", () => { use(); $("step2").scrollIntoView({ behavior: "smooth", block: "center" }); });
@@ -265,14 +272,14 @@ function motorVerdict(r) {
   return { m, pill: "warn", word: m > 0 ? "Too slow · knob up a hair" : "Too fast · knob down a hair" };
 }
 
-function showMeasurement(j, scroll = true) {
-  const r = j.result, info = j.info, box = $("on-result");
+function showMeasurement(j, scroll = true, box = $("on-result")) {
+  const r = j.result, info = j.info;
   const pv = polarVerdict(r, info), mv = motorVerdict(r);
   const min = r.t.map((t) => t / 60);
   const lurchIdx = r.ra_pieces.map((_, i) => i).filter((i) => r.lurches.some(([a, b]) => i * 30 + r.t[0] >= a - 1 && i * 30 + r.t[0] < b - 1));
   const px = +j.scale;
   const cls = (v) => (v <= 1 ? "sharp" : v <= 3 ? "soft" : "blur");
-  setStep(3, [1, 2]);
+  if (box.id === "on-result") setStep(3, [1, 2]);
   box.hidden = false;
   box.className = "card report fade-in";
   box.innerHTML = `
@@ -333,20 +340,113 @@ function showMeasurement(j, scroll = true) {
     <details class="panel"><summary>drift.py's own report</summary><pre>${j.log.filter((l) => !/^\s+frame \d+\//.test(l)).join("\n")}</pre>
       <p class="note"><a href="/runs/${j.id}/drift.png" target="_blank">drift.png</a> · <a href="/runs/${j.id}/drift.csv">drift.csv</a></p></details>`;
   const fmt = (arr, unit) => (i) => `<b>${min[i].toFixed(2)} min</b><br>${sgn(arr[i] / 60, 2)}′ ${unit}`;
-  lineChart($("c-ra"), { x: min, y: r.W.map((v) => v / 60), fit: [r.fit_ra[0], r.fit_ra[1] / 60],
+  lineChart(box.querySelector("#c-ra"), { x: min, y: r.W.map((v) => v / 60), fit: [r.fit_ra[0], r.fit_ra[1] / 60],
     shade: r.lurches.map(([a, b]) => [a / 60, b / 60]), color: "#ffb26b",
     xLabel: "minutes", yLabel: "west (arcmin)", fmtTip: fmt(r.W, "west") });
-  lineChart($("c-dec"), { x: min, y: r.N.map((v) => v / 60), fit: [r.fit_dec[0], r.fit_dec[1] / 60],
+  lineChart(box.querySelector("#c-dec"), { x: min, y: r.N.map((v) => v / 60), fit: [r.fit_dec[0], r.fit_dec[1] / 60],
     color: "#7cb6ff", xLabel: "minutes", yLabel: "north (arcmin)", fmtTip: fmt(r.N, "north") });
-  barChart($("c-decp"), { values: r.dec_pieces, colors: ["var(--north)", "var(--south)"], labels: ["north", "south"],
+  barChart(box.querySelector("#c-decp"), { values: r.dec_pieces, colors: ["var(--north)", "var(--south)"], labels: ["north", "south"],
     unit: "″/min", xLabel: "minutes", yLabel: "″/min" });
-  barChart($("c-rap"), { values: r.ra_pieces, colors: ["var(--north)", "var(--south)"], labels: ["west (slow)", "east (fast)"],
+  barChart(box.querySelector("#c-rap"), { values: r.ra_pieces, colors: ["var(--north)", "var(--south)"], labels: ["west (slow)", "east (fast)"],
     unit: "″/min", xLabel: "minutes", yLabel: "″/min", flag: lurchIdx });
   if (scroll) box.scrollIntoView({ behavior: "smooth" });
 }
 
+// ---------- 5. history ----------
+function showView(name) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+  $("view-analyse").hidden = name !== "analyse";
+  $("view-history").hidden = name !== "history";
+  if (name === "history") loadHistory();
+  scrollTo({ top: 0 });
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showView(t.dataset.view)));
+
+let histKind = "all", histRuns = [];
+document.querySelectorAll("#hist-filter button").forEach((b) => b.addEventListener("click", () => {
+  histKind = b.dataset.kind;
+  document.querySelectorAll("#hist-filter button").forEach((x) => x.classList.toggle("active", x === b));
+  drawHistory();
+}));
+
+async function refreshCount() {
+  const { runs } = await api("/api/history");
+  $("hist-count").textContent = runs.length;
+  $("hist-count").hidden = !runs.length;
+  return runs;
+}
+
+async function loadHistory() {
+  histRuns = await refreshCount();
+  drawHistory();
+}
+
+function drawHistory() {
+  const runs = histRuns.filter((r) => histKind === "all" || r.kind === histKind);
+  const nOn = histRuns.filter((r) => r.kind === "on").length;
+  $("hist-sub").textContent = histRuns.length
+    ? `${nOn} tracking report${nOn === 1 ? "" : "s"} and ${histRuns.length - nOn} calibration${histRuns.length - nOn === 1 ? "" : "s"}, saved on this Mac.`
+    : "Every finished run is saved on this Mac.";
+  if (!runs.length) {
+    $("hist-list").innerHTML = `<div class="empty">${histRuns.length ? "Nothing of this kind yet." : "No runs yet. Finished calibrations and reports will appear here."}</div>`;
+    return;
+  }
+  let day = "", html = "";
+  for (const r of runs) {
+    const d = (r.when || "").split(" ").slice(0, 3).join(" ");           // night of the recording
+    if (d !== day) { day = d; html += `<div class="hist-day">${d || "Unknown date"}</div>`; }
+    const time = (r.when || "").split(" ")[3] || "";
+    const star = r.star === "custom" ? "Custom star" : r.star;
+    if (r.kind === "off") {
+      html += `<div class="hist-row" data-id="${r.id}">
+        <div class="hist-ico cal">${icon("compass", 20)}</div>
+        <div><b>Calibration · ${star}</b><small>${time} · ${r.folder.split("/").pop()}</small></div>
+        <div class="hide-sm"><span class="hist-num">West ${r.west.toFixed(1)}°</span><br><small>scale ${r.scale.toFixed(3)} ″/px</small></div>
+        <div class="hide-sm"></div><div class="hide-sm"></div>
+        <button class="hist-del" title="Delete this run" data-del="${r.id}">${icon("trash", 17)}</button></div>`;
+    } else {
+      const pv = polarVerdict({ dec: r.dec, dec_err: r.dec_err, polar: r.polar, dec_pieces: r.dec_pieces }, { ha: r.ha });
+      const mv = motorVerdict({ motor: r.motor, motor_clean: null });
+      html += `<div class="hist-row" data-id="${r.id}">
+        <div class="hist-ico ${pv.level === "good" ? "good" : "warn"}">${icon(pv.level === "good" ? "check" : "alert", 20)}</div>
+        <div><b>${star} · ${pv.head}</b><small>${time} · ${r.folder.split("/").pop()} · ${r.minutes} min · HA ${sgn(r.ha)}°</small></div>
+        <div class="hide-sm"><span class="hist-num">${sgn(r.dec)}″/min</span><br><small>Dec drift</small></div>
+        <div class="hide-sm"><span class="hist-num">${sgn(mv.m, 2)} %</span><br><small>motor · ${mv.word.split(" ·")[0].toLowerCase()}</small></div>
+        <div class="hide-sm"><span class="hist-num">${r.lurches || "—"}</span><br><small>${r.lurches === 1 ? "lurch" : "lurches"}</small></div>
+        <button class="hist-del" title="Delete this run" data-del="${r.id}">${icon("trash", 17)}</button></div>`;
+    }
+  }
+  $("hist-list").innerHTML = html;
+  $("hist-list").querySelectorAll(".hist-row").forEach((row) => row.addEventListener("click", () => openRun(row.dataset.id)));
+  $("hist-list").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!confirm("Delete this run from History? Its graphs and numbers will be gone.")) return;
+    await api(`/api/job/${b.dataset.del}`, { method: "DELETE" });
+    if ($("hist-report").dataset.id === b.dataset.del) $("hist-report").hidden = true;
+    loadHistory();
+  }));
+}
+
+async function openRun(id) {
+  const j = await api(`/api/job/${id}`);
+  const box = $("hist-report");
+  box.hidden = false;
+  box.dataset.id = id;
+  document.querySelectorAll(".hist-row").forEach((r) => r.classList.toggle("open", r.dataset.id === id));
+  if (j.kind === "off") { box.className = "card report fade-in"; showCalibration(j, true, box); }
+  else showMeasurement(j, true, box);
+  box.insertAdjacentHTML("afterbegin", `<button type="button" class="ghost-btn back-btn">← Back to list</button>`);
+  box.querySelector(".back-btn").addEventListener("click", () => {
+    box.hidden = true;
+    document.querySelectorAll(".hist-row").forEach((r) => r.classList.remove("open"));
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
+
 // a link like #on=ab12cd34 shows that finished run again without re-running it (until the server restarts)
 async function fromHash() {
+  const h = location.hash.match(/^#history(?:=(\w+))?/);
+  if (h) { showView("history"); if (h[1]) openRun(h[1]); return; }
   const m = location.hash.match(/^#(off|on)=(\w+)/);
   if (!m) return;
   const j = await api(`/api/job/${m[2]}`).catch(() => null);
@@ -354,6 +454,7 @@ async function fromHash() {
 }
 
 refreshSite().catch(() => {});
+refreshCount().catch(() => {});
 loadFolders().then(fromHash).catch((e) => {
   document.querySelector("main").insertAdjacentHTML("afterbegin",
     `<div class="card error">StarLock's engine didn't start (${e.message}). Quit and reopen the app.</div>`);

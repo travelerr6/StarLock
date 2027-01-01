@@ -218,3 +218,32 @@ dialog p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
 dialog p.note { margin: 10px 0 0; font-size: 12.5px; color: var(--faint); }
 .dlg-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .dlg-btns [hidden] { display: none; }
+
+/* ---------- tabs & history ---------- */
+.tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-2); }
+.tab { border: 0; background: none; color: var(--muted); font: 600 13.5px var(--font); padding: 7px 16px; border-radius: 9px; cursor: pointer; display: flex; align-items: center; gap: 7px; }
+.tab:hover { color: var(--text); }
+.tab.active { background: rgba(138,180,255,.14); color: var(--text); }
+.count { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,.1); color: var(--muted); }
+#view-history main { padding-top: 34px; }
+.seg { display: flex; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; background: none; color: var(--muted); font: 500 13px var(--font); padding: 7px 14px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line-2); }
+.seg button.active { background: rgba(138,180,255,.12); color: var(--text); }
+.hist-day { margin: 18px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--faint); }
+.hist-row { display: grid; grid-template-columns: 40px 1.3fr 1.6fr 1fr 1fr auto; gap: 14px; align-items: center; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.22); margin-bottom: 8px; cursor: pointer; transition: .15s; }
+.hist-row:hover { border-color: var(--line-2); background: rgba(138,180,255,.05); }
+.hist-row.open { border-color: var(--brand-a); }
+.hist-ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; }
+.hist-ico.good { background: rgba(79,209,161,.14); color: var(--good); }
+.hist-ico.warn { background: rgba(245,196,81,.14); color: var(--warn); }
+.hist-ico.cal { background: rgba(138,180,255,.12); color: var(--brand-a); }
+.hist-row b { display: block; font-size: 14.5px; }
+.hist-row small { color: var(--faint); font-size: 12.5px; }
+.hist-num { font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
+.hist-del { border: 0; background: none; color: var(--faint); cursor: pointer; padding: 6px; border-radius: 8px; }
+.hist-del:hover { color: var(--bad); background: rgba(255,123,114,.1); }
+.empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+@media (max-width: 860px) { .hist-row { grid-template-columns: 40px 1fr auto; } .hist-row .hide-sm { display: none; } }
+.back-btn { margin-bottom: 16px; }

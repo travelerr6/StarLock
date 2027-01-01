@@ -255,7 +255,8 @@ def run_job(job, args):
         return
     try:
         job["result"] = (read_off if job["kind"] == "off" else read_on)(job)
-        job.update(status="done", progress=1.0)
+        job.update(status="done", progress=1.0, finished=time.time())
+        save_job(job)
     except Exception as e:                           # a report we could not read: show the raw log
         job.update(status="error", error=f"could not read the report: {e}")
 
@@ -283,17 +284,77 @@ def start_run():
     return jsonify(id=jid)
 
 
+# ---------- history: every finished run is kept in its folder as job.json ----------
+def save_job(job):
+    """Write everything the report needs next to drift.csv/drift.png, so it can be reopened after a restart."""
+    (job["dir"] / "job.json").write_text(json.dumps({k: v for k, v in job.items() if k != "dir"}))
+
+
+def load_job(jid):
+    """A job from memory (this session) or from its folder on disk (an earlier session)."""
+    if jid in jobs:
+        return jobs[jid]
+    if not re.fullmatch(r"[0-9a-f]{8}", jid):
+        return None
+    f = RUNS / jid / "job.json"
+    try:
+        job = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return None
+    job["dir"] = f.parent
+    return job
+
+
 @app.get("/api/job/<jid>")
 def job_status(jid):
-    job = jobs.get(jid) or abort(404)
+    job = load_job(jid) or abort(404)
     return jsonify({k: v for k, v in job.items() if k != "dir"})
+
+
+@app.delete("/api/job/<jid>")
+def delete_job(jid):
+    import shutil
+    job = load_job(jid) or abort(404)
+    if job["status"] == "running":
+        abort(400, "this run is still going")
+    jobs.pop(jid, None)
+    shutil.rmtree(job["dir"], ignore_errors=True)
+    return jsonify(ok=True)
+
+
+@app.get("/api/history")
+def history():
+    """Summaries of all finished runs, newest first: just what the list needs, not the graph data."""
+    out = []
+    for f in RUNS.glob("*/job.json") if RUNS.exists() else []:
+        try:
+            j = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        r, info = j["result"], j["info"]
+        row = dict(id=j["id"], kind=j["kind"], folder=j["folder"], star=j["star"],
+                   when=info.get("start"), finished=j.get("finished", f.stat().st_mtime),
+                   ha=info["ha"], target=info["target"])
+        if j["kind"] == "off":
+            row.update(west=r["west"], scale=r["scale20"])
+        else:
+            row.update(dec=r["dec"], dec_err=r["dec_err"], polar=r["polar"], dec_pieces=r["dec_pieces"],
+                       motor=r["motor_clean"] if r["motor_clean"] is not None else r["motor"],
+                       lurches=len(r["lurches"]), minutes=round(r["t"][-1] / 60, 1))
+        out.append(row)
+    def recorded(row):                 # sort by when the frames were taken, not when they were analysed
+        try:
+            return time.mktime(time.strptime(row["when"], "%d %b %Y %H:%M"))
+        except (TypeError, ValueError):
+            return row["finished"]
+    out.sort(key=lambda row: (recorded(row), row["finished"]), reverse=True)
+    return jsonify(runs=out)
 
 
 @app.get("/runs/<jid>/<path:name>")
 def run_file(jid, name):
-    if jid not in jobs:
-        abort(404)
-    return send_from_directory(jobs[jid]["dir"], name)
+    job = load_job(jid) or abort(404)
+    return send_from_directory(job["dir"], name)
 
 
 # ---------- turning drift.py's output into numbers and graph data ----------

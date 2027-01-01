@@ -14,6 +14,10 @@
       <img src="/src/logo.svg" alt="" width="30" height="30" />
       <span>Star<b>Lock</b></span>
     </a>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-view="analyse">Analyse</button>
+      <button type="button" class="tab" data-view="history">History <span class="count" id="hist-count" hidden></span></button>
+    </div>
     <div class="top-right">
       <button type="button" class="chip chip-btn" id="site" title="Your observing site">Set location</button>
       <label class="switch" title="Red light keeps your eyes dark-adapted">
@@ -23,6 +27,7 @@
     </div>
   </nav>
 
+  <div id="view-analyse">
   <header class="hero">
     <p class="eyebrow">Drift alignment from phone-at-eyepiece clips</p>
     <h1>Lock your stars in place.</h1>
@@ -80,6 +85,24 @@
     <section id="on-result" hidden></section>
 
   </main>
+  </div>
+
+  <div id="view-history" hidden>
+    <main>
+      <section class="card">
+        <div class="report-head">
+          <div><h2>History</h2><p class="muted" id="hist-sub">Every finished run is saved on this Mac.</p></div>
+          <div class="seg" id="hist-filter">
+            <button type="button" class="active" data-kind="all">All</button>
+            <button type="button" data-kind="on">Reports</button>
+            <button type="button" data-kind="off">Calibrations</button>
+          </div>
+        </div>
+        <div id="hist-list"></div>
+      </section>
+      <section id="hist-report" hidden></section>
+    </main>
+  </div>
 
   <footer>StarLock · runs on this Mac · your frames never leave it</footer>
 
