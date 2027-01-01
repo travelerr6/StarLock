@@ -98,7 +98,9 @@ class Locator:
         """Safe to call from any thread: the request is handed to the main thread."""
         from PyObjCTools import AppHelper
         AppHelper.callAfter(self._ask)
-        threading.Timer(20, self._give_up).start()
+        timer = threading.Timer(20, self._give_up)
+        timer.daemon = True          # a waiting timer must not keep the app alive after the window closes
+        timer.start()
 
     def _give_up(self):
         # no answer after 20 s (no Wi-Fi, or the permission prompt is hidden behind a window):
@@ -138,7 +140,13 @@ def main():
     url = "http://localhost:5173/" if DEV else f"http://127.0.0.1:{port}/"
     webview.create_window("StarLock", url, js_api=Api(),
                           width=1280, height=900, min_size=(900, 640), background_color="#05070d")
-    webview.start()
+    webview.start()                                  # returns when the window is closed
+    # Closing the window ends the app: stop any run still going, then leave at once. A normal
+    # Python exit would first wait for every background thread and tidy up numpy, scipy and the
+    # rest, which is slow and does nothing useful here. Finished runs are already saved on disk.
+    server.stop_all()
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

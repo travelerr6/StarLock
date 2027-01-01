@@ -268,10 +268,26 @@ def relocate():
 
 
 # ---------- running drift.py ----------
+RUNNING = set()                                      # drift.py processes still working
+
+
+def stop_all():
+    """Stop every drift.py that is still running. desktop.py calls this when the window closes,
+    so a half-finished run doesn't go on using the CPU after StarLock has gone."""
+    for proc in list(RUNNING):
+        proc.terminate()
+    for proc in list(RUNNING):
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 def run_job(job, args):
     """Run drift.py in the job's own folder and keep every printed line, so the page can show progress."""
     proc = subprocess.Popen([*DRIFT_CMD, *args], cwd=job["dir"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    RUNNING.add(proc)
     for line in proc.stdout:
         job["log"].append(line.rstrip("\n"))
         m = re.search(r"frame (\d+)/(\d+)(?:\s+motion = \(([-+\d.]+), ([-+\d.]+)\))?", line)
@@ -280,6 +296,7 @@ def run_job(job, args):
             if m.group(3):                           # where the stars are so far: drawn live by the UI
                 job["live"].append([int(m.group(1)), float(m.group(3)), float(m.group(4))])
     proc.wait()
+    RUNNING.discard(proc)
     if proc.returncode != 0:
         job.update(status="error", error=(job["log"] or ["drift.py failed"])[-1])
         return
