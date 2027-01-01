@@ -1,16 +1,75 @@
-<!DOCTYPE html><html><body style="margin:0;background:transparent">
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!DOCTYPE html>
+<!-- StarLock app icon, 1024x1024. Idea: outside the reticle the stars drift into trails; inside it
+     one star is locked sharp, which is what StarLock helps you do. Rendered to StarLock.icns by make_icon.sh. -->
+<html><body style="margin:0;background:transparent">
+<svg id="icon" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <radialGradient id="bg" cx="0.7" cy="0.2" r="1"><stop offset="0" stop-color="#27306a"/><stop offset="0.55" stop-color="#0d1230"/><stop offset="1" stop-color="#05070d"/></radialGradient>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ab4ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="14"/></filter>
+    <radialGradient id="bg" cx="0.72" cy="0.18" r="1.05">
+      <stop offset="0" stop-color="#4a2209"/><stop offset="0.45" stop-color="#1a0f08"/><stop offset="1" stop-color="#070504"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f5a524" stop-opacity=".30"/><stop offset="1" stop-color="#f5a524" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc25a"/><stop offset=".55" stop-color="#f5a524"/><stop offset="1" stop-color="#ff6b3d"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
   </defs>
+
+  <!-- the tile (macOS icon grid: 824 px tile on a 1024 canvas) -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <g fill="#fff" opacity=".7"><circle cx="250" cy="260" r="4"/><circle cx="780" cy="230" r="3"/><circle cx="820" cy="700" r="4"/><circle cx="230" cy="760" r="3"/><circle cx="700" cy="820" r="2.5"/><circle cx="320" cy="560" r="2.5"/></g>
-  <g transform="translate(512 512) scale(19) translate(-16 -16)">
-    <circle cx="16" cy="16" r="12.5" fill="none" stroke="url(#g)" stroke-width="1.6"/>
-    <path d="M16 1.5v5M16 25.5v5M1.5 16h5M25.5 16h5" stroke="url(#g)" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M16 9.5c.6 3.6 2.9 5.9 6.5 6.5-3.6.6-5.9 2.9-6.5 6.5-.6-3.6-2.9-5.9-6.5-6.5 3.6-.6 5.9-2.9 6.5-6.5z" fill="#b9cdff" filter="url(#glow)" opacity=".8"/>
-    <path d="M16 9.5c.6 3.6 2.9 5.9 6.5 6.5-3.6.6-5.9 2.9-6.5 6.5-.6-3.6-2.9-5.9-6.5-6.5 3.6-.6 5.9-2.9 6.5-6.5z" fill="#fff"/>
+  <g clip-path="url(#tile)">
+    <g id="trails"></g>
+    <circle cx="512" cy="512" r="330" fill="url(#halo)"/>
+    <rect x="100" y="100" width="824" height="420" fill="url(#sheen)"/>
   </g>
-</svg></body></html>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184" fill="none" stroke="#ffd7a8" stroke-opacity=".14" stroke-width="3"/>
+
+  <!-- the reticle (the "lock") with the star held still in the middle -->
+  <g transform="translate(512 512)">
+    <circle r="228" fill="#0b0705" fill-opacity=".55"/>
+    <circle r="228" fill="none" stroke="url(#ring)" stroke-width="30"/>
+    <g stroke="url(#ring)" stroke-width="30" stroke-linecap="round">
+      <path d="M0 -330v90M0 240v90M-330 0h90M240 0h90"/>
+    </g>
+    <path d="M0 -118c11 66 52 107 118 118-66 11-107 52-118 118-11-66-52-107-118-118 66-11 107-52 118-118z" fill="#ffb347" filter="url(#glow)" opacity=".95"/>
+    <path d="M0 -118c11 66 52 107 118 118-66 11-107 52-118 118-11-66-52-107-118-118 66-11 107-52 118-118z" fill="#fff8ee"/>
+    <circle r="14" fill="#fff"/>
+  </g>
+</svg>
+<script>
+  // Star trails: arcs around the centre, each fading from a faint tail to a bright head, like a
+  // long exposure without tracking. Seeded, so the icon is the same every time it is rendered.
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const g = document.getElementById("trails"), NS = "http://www.w3.org/2000/svg";
+  const colours = ["#ffffff", "#ffe2b8", "#ffc46b", "#ffd9a6", "#9fd8cf"];
+  for (let i = 0; i < 64; i++) {
+    const r = 272 + rnd() * 400;                        // only outside the reticle
+    const len = (0.28 + rnd() * 0.5) * (300 / r) * 1.6; // radians; inner trails a bit longer
+    const a0 = rnd() * Math.PI * 2;
+    const col = colours[Math.floor(rnd() ** 1.6 * colours.length)];
+    const w = 5 + rnd() * 7;
+    const steps = 14;
+    for (let s = 0; s < steps; s++) {                   // pieces get brighter toward the head
+      const p = document.createElementNS(NS, "path");
+      const b0 = a0 + (len * s) / steps, b1 = a0 + (len * (s + 1.15)) / steps;
+      p.setAttribute("d", `M${512 + r * Math.cos(b0)} ${512 + r * Math.sin(b0)} A${r} ${r} 0 0 1 ${512 + r * Math.cos(b1)} ${512 + r * Math.sin(b1)}`);
+      p.setAttribute("stroke", col);
+      p.setAttribute("stroke-width", w * (0.55 + 0.45 * s / steps));
+      p.setAttribute("stroke-linecap", "round");
+      p.setAttribute("fill", "none");
+      p.setAttribute("opacity", (0.06 + 0.88 * (s / steps) ** 1.6).toFixed(3));
+      g.appendChild(p);
+    }
+    const head = document.createElementNS(NS, "circle");
+    head.setAttribute("cx", 512 + r * Math.cos(a0 + len)); head.setAttribute("cy", 512 + r * Math.sin(a0 + len));
+    head.setAttribute("r", w * 0.75); head.setAttribute("fill", col);
+    g.appendChild(head);
+  }
+</script>
+</body></html>
