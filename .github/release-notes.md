@@ -1,3 +1,10 @@
+## What's new in v0.1.2
+
+- New interface with four themes (Settings → Theme) and a new app icon
+- Live view of the star's path while a run is measuring
+- History: every run is saved and can be reopened, grouped by night
+- Location: no more endless "Finding your location…" when macOS can't answer
+
 ## Download
 
 | Your Mac | File |
