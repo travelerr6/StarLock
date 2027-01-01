@@ -78,6 +78,12 @@ class Locator:
         self.mgr.setDesiredAccuracy_(CL.kCLLocationAccuracyKilometer)   # plenty for the sky
 
     def _ask(self):
+        from Foundation import NSBundle
+        if not NSBundle.mainBundle().objectForInfoDictionaryKey_("NSLocationUsageDescription"):
+            # Running from the terminal (plain Python, not StarLock.app): macOS only answers apps that
+            # say why they want the location (Info.plist), so it would stay silent. Say so at once.
+            server.LOCATE["state"] = "unavailable"
+            return
         CL, st = self.CL, self.mgr.authorizationStatus()
         if st == CL.kCLAuthorizationStatusNotDetermined:
             server.LOCATE["state"] = "searching"
@@ -92,6 +98,13 @@ class Locator:
         """Safe to call from any thread: the request is handed to the main thread."""
         from PyObjCTools import AppHelper
         AppHelper.callAfter(self._ask)
+        threading.Timer(20, self._give_up).start()
+
+    def _give_up(self):
+        # no answer after 20 s (no Wi-Fi, or the permission prompt is hidden behind a window):
+        # let the user type it in. If macOS answers later, the delegate still saves the real fix.
+        if server.LOCATE["state"] == "searching":
+            server.LOCATE["state"] = "failed"
 
 
 class Api:

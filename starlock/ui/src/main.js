@@ -105,13 +105,25 @@ async function refreshSite() {
 function openSite(d = {}) {
   $("site-lat").value = site?.lat ?? "";
   $("site-lon").value = site?.lon ?? "";
-  $("site-why").textContent = d.state === "denied"
+  $("site-why").textContent = d.state === "unavailable"
+    ? "Automatic location only works in the built StarLock.app (macOS doesn't answer a plain Python run). Type it in once; it's remembered:"
+    : d.state === "denied"
     ? "StarLock isn't allowed to use Location Services. Allow it in System Settings → Privacy & Security → Location Services, then click Detect. Or type it in:"
     : d.state === "failed" ? "macOS couldn't find the location just now (no Wi-Fi?). Try Detect again, or type it in:"
     : "StarLock finds this automatically from Location Services. You can also type it in:";
-  $("site-detect").hidden = !d.auto;
+  $("site-detect").hidden = !d.auto || d.state === "unavailable";
   $("site-cancel").hidden = !site;
   $("site-dlg").showModal();
+  if (!site && d.state !== "unavailable") waitInDialog();
+}
+
+// while the dialog is open, keep listening: if macOS answers late (e.g. the permission prompt was
+// behind the window), use the real location and close the dialog
+async function waitInDialog() {
+  await new Promise((r) => setTimeout(r, 3000));
+  if (!$("site-dlg").open || site) return;
+  const d = await api("/api/site").catch(() => null);
+  if (d?.site) { $("site-dlg").close(); refreshSite(); } else waitInDialog();
 }
 $("site").addEventListener("click", async () => openSite(await api("/api/site")));
 $("site-cancel").addEventListener("click", () => $("site-dlg").close());
