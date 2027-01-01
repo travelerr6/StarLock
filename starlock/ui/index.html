@@ -86,14 +86,13 @@
   <dialog id="site-dlg">
     <form method="dialog" id="site-form">
       <h3>Observing location</h3>
-      <p>Needed to work out where the star is in the sky (hour angle and altitude). It's saved only on this
-        Mac. Two decimals (about 1 km) is plenty.</p>
+      <p id="site-why"></p>
       <div class="fields">
         <label>Latitude <span class="unit-in"><input id="site-lat" type="number" step="0.01" min="-90" max="90" required placeholder="e.g. 51.48" /><i>° N</i></span></label>
         <label>Longitude <span class="unit-in"><input id="site-lon" type="number" step="0.01" min="-180" max="180" required placeholder="e.g. -0.01" /><i>° E</i></span></label>
       </div>
-      <p class="note">South and west are negative.</p>
-      <div class="dlg-btns"><button type="button" class="ghost-btn" id="site-cancel">Cancel</button><button class="primary small" id="site-save"><span>Save</span></button></div>
+      <p class="note">South and west are negative. Saved only on this Mac.</p>
+      <div class="dlg-btns"><button type="button" class="ghost-btn" id="site-detect">Detect</button><button type="button" class="ghost-btn" id="site-cancel">Cancel</button><button class="primary small" id="site-save"><span>Save</span></button></div>
     </form>
   </dialog>
 

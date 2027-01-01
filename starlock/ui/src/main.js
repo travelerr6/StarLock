@@ -51,7 +51,6 @@ setStep(1);
 
 async function loadFolders() {
   const d = await api("/api/folders");
-  showSite(d.site);
   const opts = d.folders.map((f) => `<option value="${f.name}">${f.label}  ·  ${f.start}  ·  ${f.n} frames, ${Math.round(f.seconds / 6) / 10} min</option>`).join("");
   for (const side of ["off", "on"]) {
     const sel = $(`${side}-folder`), keep = sel.value;
@@ -84,30 +83,50 @@ if (saved.west != null) { $("on-west").value = saved.west; $("on-scale").value =
 
 $("night").addEventListener("change", (e) => document.body.classList.toggle("night", e.target.checked));
 
-// ---------- observing location (saved by the app on this Mac) ----------
+// ---------- observing location: found automatically, typed in only as a last resort ----------
+// The server tries GPS in the frames first (per run), then the Mac's Location Services (desktop.py).
 let site = null;
+const SOURCE = { mac: "Mac location", photos: "from photos", manual: "typed in" };
 const fmtSite = (s) => `${Math.abs(s.lat).toFixed(2)}° ${s.lat >= 0 ? "N" : "S"} · ${Math.abs(s.lon).toFixed(2)}° ${s.lon >= 0 ? "E" : "W"}`;
-function showSite(s) {
-  site = s;
-  $("site").textContent = s ? fmtSite(s) : "Set location";
-  $("site").classList.toggle("needs", !s);
-  if (!s && !$("site-dlg").open) openSite();
+
+async function refreshSite() {
+  const d = await api("/api/site");
+  site = d.site;
+  const chip = $("site");
+  chip.classList.toggle("needs", !site && d.state !== "searching");
+  if (site) chip.textContent = `${fmtSite(site)} · ${SOURCE[site.source] || site.source}`;
+  else chip.textContent = d.state === "searching" ? "Finding your location…" : "Set location";
+  if (d.state === "searching") setTimeout(refreshSite, 1500);          // wait for macOS to answer
+  else if (!site && !$("site-dlg").open) openSite(d);                  // automatic failed: ask
+  return d;
 }
-function openSite() {
+
+function openSite(d = {}) {
   $("site-lat").value = site?.lat ?? "";
   $("site-lon").value = site?.lon ?? "";
-  $("site-cancel").hidden = !site;            // the first time, a location is required
+  $("site-why").textContent = d.state === "denied"
+    ? "StarLock isn't allowed to use Location Services. Allow it in System Settings → Privacy & Security → Location Services, then click Detect. Or type it in:"
+    : d.state === "failed" ? "macOS couldn't find the location just now (no Wi-Fi?). Try Detect again, or type it in:"
+    : "StarLock finds this automatically from Location Services. You can also type it in:";
+  $("site-detect").hidden = !d.auto;
+  $("site-cancel").hidden = !site;
   $("site-dlg").showModal();
 }
-$("site").addEventListener("click", openSite);
+$("site").addEventListener("click", async () => openSite(await api("/api/site")));
 $("site-cancel").addEventListener("click", () => $("site-dlg").close());
 $("site-dlg").addEventListener("cancel", (e) => { if (!site) e.preventDefault(); });
+$("site-detect").addEventListener("click", async () => {
+  await api("/api/locate", { method: "POST" });
+  $("site-dlg").close();
+  $("site").textContent = "Finding your location…";
+  setTimeout(refreshSite, 800);
+});
 $("site-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const s = { lat: +$("site-lat").value, lon: +$("site-lon").value };
   await api("/api/site", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) });
   $("site-dlg").close();
-  showSite(s);
+  refreshSite();
 });
 
 // "Choose…" asks Python (desktop.py) to open the macOS folder dialog, then selects that folder
@@ -260,7 +279,7 @@ function showMeasurement(j, scroll = true) {
     <div class="report-head">
       <h2>Tracking report</h2>
       <div class="meta"><span class="chip">${j.folder}</span><span class="chip">${j.star === "custom" ? "custom star" : j.star}</span>
-        <span class="chip">${info.start}</span><span class="chip">HA ${sgn(info.ha)}° · ${info.target}</span><span class="chip">alt ${info.alt.toFixed(0)}°</span>
+        <span class="chip">${info.start}</span><span class="chip">HA ${sgn(info.ha)}° · ${info.target}</span><span class="chip">alt ${info.alt.toFixed(0)}°</span><span class="chip">location: ${SOURCE[info.site_source] || info.site_source}</span>
         <span class="chip">${r.t.length} frames · ${(r.t.at(-1) / 60).toFixed(1)} min</span></div>
     </div>
 
@@ -334,6 +353,7 @@ async function fromHash() {
   if (j && j.status === "done") (m[1] === "off" ? showCalibration : showMeasurement)(j, false);
 }
 
+refreshSite().catch(() => {});
 loadFolders().then(fromHash).catch((e) => {
   document.querySelector("main").insertAdjacentHTML("afterbegin",
     `<div class="card error">StarLock's engine didn't start (${e.message}). Quit and reopen the app.</div>`);

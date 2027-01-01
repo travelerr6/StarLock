@@ -15,8 +15,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./build_app.sh                       # builds app/StarLock.app (about 2 min, 124 MB)
 open app/StarLock.app                # or drag it into Applications
 ```
-On first launch the app asks for your observing location (latitude/longitude); it is saved only on
-your Mac and can be changed from the top bar. Use "Choose…" next to a folder list to open a folder of frames. Run results are stored in
+The observing location is found automatically: from GPS in the frames if the camera saved it,
+otherwise from the Mac's Location Services (macOS asks once). The last position is kept for nights
+without Wi-Fi, and it can be typed in from the top bar if neither works. It never leaves the Mac.
+Use "Choose…" next to a folder list to open a folder of frames. Run results are stored in
 ~/Library/Application Support/StarLock/. By default the app also lists the folders in
 ~/Desktop/drift/data; set `STARLOCK_DATA=/path/to/frames` to use another folder.
 

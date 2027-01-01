@@ -44,15 +44,65 @@ RUNS = SUPPORT / "runs"
 PICKED = SUPPORT / "folders.json"       # folders you chose with the app's folder picker
 import drift                            # noqa: E402  (reuse frame_time and SIDEREAL, nothing else)
 
-SETTINGS = SUPPORT / "settings.json"    # your observing site, set in the app; stays on this Mac
+# ---------- where on Earth you are ----------
+# Found automatically, best source first:
+#   1. GPS saved in the frames themselves (exactly where the telescope stood; no permission needed)
+#   2. the Mac's Location Services (desktop.py asks macOS; the last good fix is kept for nights offline)
+#   3. typed in by you, only if both fail
+SETTINGS = SUPPORT / "settings.json"    # last known site; stays on this Mac
+LOCATE = {"state": "idle"}              # Location Services: idle / searching / ok / denied / failed
+locate_again = None                     # desktop.py puts a function here that asks macOS again
 
 
 def site():
-    """(latitude, longitude east-positive) from the app's settings, or None until you set it."""
+    """Last known site: dict(lat, lon, source) with source "mac" or "manual", or None."""
     try:
         s = json.loads(SETTINGS.read_text())
-        return float(s["lat"]), float(s["lon"])
+        return dict(lat=float(s["lat"]), lon=float(s["lon"]), source=s.get("source", "manual"))
     except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_site(lat, lon, source):
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError("latitude must be -90..90 and longitude -180..180")
+    SUPPORT.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps(dict(lat=round(lat, 4), lon=round(lon, 4), source=source)))
+
+
+def gps_from_dng(path):
+    """Latitude/longitude from a DNG's GPS tags, or None. A DNG is a TIFF file: a header pointing to a
+    list of tags (IFD0); tag 0x8825 points to the GPS list, whose tags 1-4 are N/S, latitude, E/W,
+    longitude (each angle as three fractions: degrees, minutes, seconds)."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+            e = {b"II": "<", b"MM": ">"}[head[:2]]
+            def ifd(off):
+                f.seek(off)
+                n, = struct.unpack(e + "H", f.read(2))
+                tags = {}
+                for _ in range(n):
+                    tag, typ, cnt, val = struct.unpack(e + "HHI4s", f.read(12))
+                    tags[tag] = (typ, cnt, val)
+                return tags
+            def rationals(val, cnt):
+                f.seek(struct.unpack(e + "I", val)[0])
+                v = struct.unpack(e + "%dI" % (2 * cnt), f.read(8 * cnt))
+                return [v[i] / v[i + 1] if v[i + 1] else 0.0 for i in range(0, len(v), 2)]
+            gps_at = ifd(struct.unpack(e + "I", head[4:8])[0]).get(0x8825)
+            if not gps_at:
+                return None
+            g = ifd(struct.unpack(e + "I", gps_at[2])[0])
+            if not all(k in g for k in (1, 2, 3, 4)):
+                return None
+            lat = sum(x / 60 ** i for i, x in enumerate(rationals(g[2][2], 3)))
+            lon = sum(x / 60 ** i for i, x in enumerate(rationals(g[4][2], 3)))
+            lat *= -1 if g[1][2][:1] == b"S" else 1
+            lon *= -1 if g[3][2][:1] == b"W" else 1
+            return dict(lat=lat, lon=lon, source="photos") if (lat or lon) else None
+    except (OSError, KeyError, struct.error):
         return None
 
 # Bright stars we have used, RA/Dec in degrees (J2000 is plenty for drift work).
@@ -94,10 +144,14 @@ def star_info(star, folder):
     ra, dec = STARS[star] if star in STARS else star
     files = frames(folder)
     mid = (drift.frame_time(files[0]) + drift.frame_time(files[-1])) / 2
-    lat, lon = site()
+    where = gps_from_dng(files[0]) or site()
+    if where is None:
+        abort(400, "StarLock doesn't know where you are yet: allow Location Services, or set it from the top bar.")
+    lat, lon = where["lat"], where["lon"]
     ha = hour_angle(mid, ra, lon)
     target = "meridian" if abs(ha) < 22.5 else ("west" if ha > 0 else "east")
     return dict(ra=ra, dec=dec, ha=ha, alt=altitude(ha, dec, lat), target=target, lat=lat,
+                site_source=where["source"],
                 start=time.strftime("%d %b %Y %H:%M", time.localtime(drift.frame_time(files[0]))))
 
 
@@ -158,18 +212,30 @@ def list_folders():
     for f in out:
         if f["name"] not in seen:
             seen.add(f["name"]); uniq.append(f)
-    here = site()
-    return jsonify(folders=uniq, stars=sorted(STARS), site=dict(lat=here[0], lon=here[1]) if here else None)
+    return jsonify(folders=uniq, stars=sorted(STARS))
+
+
+@app.get("/api/site")
+def get_site():
+    return jsonify(site=site(), state=LOCATE["state"], auto=locate_again is not None)
 
 
 @app.post("/api/site")
 def set_site():
     q = request.get_json()
-    lat, lon = float(q["lat"]), float(q["lon"])
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        abort(400, "latitude must be -90..90 and longitude -180..180")
-    SUPPORT.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(dict(lat=lat, lon=lon)))
+    try:
+        save_site(float(q["lat"]), float(q["lon"]), "manual")
+    except (ValueError, KeyError, TypeError) as e:
+        abort(400, str(e))
+    return jsonify(ok=True)
+
+
+@app.post("/api/locate")
+def relocate():
+    """Ask macOS for the location again (e.g. after you allowed StarLock in System Settings)."""
+    if locate_again is None:
+        abort(400, "automatic location is only available in the app")
+    locate_again()
     return jsonify(ok=True)
 
 
@@ -198,8 +264,6 @@ def run_job(job, args):
 def start_run():
     q = request.get_json()
     folder = safe_folder(q["folder"])
-    if site() is None:
-        abort(400, "Set your observing location first (top right).")
     star = q["star"] if q["star"] in STARS else (float(q["ra"]), float(q["dec"]))
     info = star_info(star, folder)
     args = [str(folder), "--dec", f"{info['dec']:.3f}", "--target", info["target"]]
