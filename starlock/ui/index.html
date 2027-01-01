@@ -1,125 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="amber">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StarLock: polar alignment and tracking check</title>
-  <link rel="stylesheet" href="/src/style.css" />
+  <title>StarLock</title>
 </head>
 <body>
-  <canvas id="sky" aria-hidden="true"></canvas>
-
-  <nav class="top">
-    <a class="brand" href="/">
-      <img src="/src/logo.svg" alt="" width="30" height="30" />
-      <span>Star<b>Lock</b></span>
-    </a>
-    <div class="tabs" role="tablist">
-      <button type="button" class="tab active" data-view="analyse">Analyse</button>
-      <button type="button" class="tab" data-view="history">History <span class="count" id="hist-count" hidden></span></button>
-    </div>
-    <div class="top-right">
-      <button type="button" class="chip chip-btn" id="site" title="Your observing site">Set location</button>
-      <label class="switch" title="Red light keeps your eyes dark-adapted">
-        <input type="checkbox" id="night" /><span class="track"><span class="knob"></span></span>
-        <span>Night mode</span>
-      </label>
-    </div>
-  </nav>
-
-  <div id="view-analyse">
-  <header class="hero">
-    <p class="eyebrow">Drift alignment from phone-at-eyepiece clips</p>
-    <h1>Lock your stars in place.</h1>
-    <p class="lead">Record two short clips of one star. StarLock measures how it drifts and tells you
-      which way to turn the mount, whether the motor is fast or slow, and when the worm gear lurches.</p>
-    <ol class="stepper" id="stepper">
-      <li data-step="1"><span class="dot">1</span><div><b>Calibrate</b><small>Motor off, 30–60 s</small></div></li>
-      <li data-step="2"><span class="dot">2</span><div><b>Measure</b><small>Motor on, 10–20 min</small></div></li>
-      <li data-step="3"><span class="dot">3</span><div><b>Fix</b><small>Follow the report</small></div></li>
-    </ol>
-  </header>
-
-  <main>
-    <div class="steps">
-      <!-- STEP 1 -->
-      <section class="card step" id="step1">
-        <div class="step-head">
-          <span class="badge">1</span>
-          <div><h2>Calibrate</h2><p>Motor <b>off</b>. Stars drift exactly west, so we learn which way west
-            points in your picture and how big one pixel is on the sky.</p></div>
-        </div>
-        <div class="fields">
-          <label class="wide">Frames folder <span class="with-btn"><select id="off-folder"></select><button type="button" class="ghost-btn pick-btn" data-side="off">Choose…</button></span></label>
-          <label>Star <select id="off-star" class="star"></select></label>
-          <label>Every Nth frame <input id="off-every" type="number" min="1" value="1" title="2 = twice as fast, slightly noisier" /></label>
-          <label class="custom">RA° <input id="off-ra" type="number" step="0.001" /></label>
-          <label class="custom">Dec° <input id="off-dec" type="number" step="0.001" /></label>
-        </div>
-        <button class="primary" id="off-run"><span>Run calibration</span></button>
-        <div class="job" id="off-job" hidden></div>
-      </section>
-
-      <!-- STEP 2 -->
-      <section class="card step" id="step2">
-        <div class="step-head">
-          <span class="badge">2</span>
-          <div><h2>Measure</h2><p>Motor <b>on</b>, same star. North–south drift shows the polar error;
-            east–west drift shows the motor speed and any lurch.</p></div>
-        </div>
-        <div class="fields">
-          <label class="wide">Frames folder <span class="with-btn"><select id="on-folder"></select><button type="button" class="ghost-btn pick-btn" data-side="on">Choose…</button></span></label>
-          <label>Star <select id="on-star" class="star"></select></label>
-          <label>Every Nth frame <input id="on-every" type="number" min="1" value="1" title="2 = twice as fast, slightly noisier" /></label>
-          <label class="custom">RA° <input id="on-ra" type="number" step="0.001" /></label>
-          <label class="custom">Dec° <input id="on-dec" type="number" step="0.001" /></label>
-          <label>West angle <span class="unit-in"><input id="on-west" type="number" step="0.1" /><i>°</i></span></label>
-          <label>Plate scale <span class="unit-in"><input id="on-scale" type="number" step="0.001" /><i>″/px</i></span></label>
-        </div>
-        <button class="primary" id="on-run"><span>Run measurement</span></button>
-        <div class="job" id="on-job" hidden></div>
-      </section>
-    </div>
-
-    <section id="off-result" class="card report" hidden></section>
-    <section id="on-result" hidden></section>
-
-  </main>
-  </div>
-
-  <div id="view-history" hidden>
-    <main>
-      <section class="card">
-        <div class="report-head">
-          <div><h2>History</h2><p class="muted" id="hist-sub">Every finished run is saved on this Mac.</p></div>
-          <div class="seg" id="hist-filter">
-            <button type="button" class="active" data-kind="all">All</button>
-            <button type="button" data-kind="on">Reports</button>
-            <button type="button" data-kind="off">Calibrations</button>
-          </div>
-        </div>
-        <div id="hist-list"></div>
-      </section>
-      <section id="hist-report" hidden></section>
-    </main>
-  </div>
-
-  <footer>StarLock · runs on this Mac · your frames never leave it</footer>
-
-  <dialog id="site-dlg">
-    <form method="dialog" id="site-form">
-      <h3>Observing location</h3>
-      <p id="site-why"></p>
-      <div class="fields">
-        <label>Latitude <span class="unit-in"><input id="site-lat" type="number" step="0.01" min="-90" max="90" required placeholder="e.g. 51.48" /><i>° N</i></span></label>
-        <label>Longitude <span class="unit-in"><input id="site-lon" type="number" step="0.01" min="-180" max="180" required placeholder="e.g. -0.01" /><i>° E</i></span></label>
-      </div>
-      <p class="note">South and west are negative. Saved only on this Mac.</p>
-      <div class="dlg-btns"><button type="button" class="ghost-btn" id="site-detect">Detect</button><button type="button" class="ghost-btn" id="site-cancel">Cancel</button><button class="primary small" id="site-save"><span>Save</span></button></div>
-    </form>
-  </dialog>
-
-  <div id="tip" hidden></div>
+  <div id="app"></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

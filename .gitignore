@@ -19,3 +19,4 @@ drift.csv
 drift.png
 .DS_Store
 starlock/settings.json
+starlock/prefs.json

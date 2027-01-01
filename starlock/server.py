@@ -230,6 +230,45 @@ def set_site():
     return jsonify(ok=True)
 
 
+@app.get("/api/about")
+def about():
+    """Version (from the app's Info.plist, set by the release build) and where data is kept."""
+    version = "dev"
+    if FROZEN:
+        try:
+            from Foundation import NSBundle
+            version = str(NSBundle.mainBundle().objectForInfoDictionaryKey_("CFBundleShortVersionString") or "dev")
+        except Exception:
+            pass
+    return jsonify(version=version, data=str(SUPPORT))
+
+
+# ---------- preferences (theme, night mode, last calibration): kept on disk, because the app's
+# window runs in private mode and forgets browser storage when it closes ----------
+PREFS = SUPPORT / "prefs.json"
+PREF_KEYS = {"theme", "night", "west", "scale", "motion"}
+
+
+@app.get("/api/prefs")
+def get_prefs():
+    try:
+        return jsonify(json.loads(PREFS.read_text()))
+    except (OSError, ValueError):
+        return jsonify({})
+
+
+@app.post("/api/prefs")
+def set_prefs():
+    try:
+        cur = json.loads(PREFS.read_text())
+    except (OSError, ValueError):
+        cur = {}
+    cur.update({k: v for k, v in (request.get_json() or {}).items() if k in PREF_KEYS})
+    SUPPORT.mkdir(parents=True, exist_ok=True)
+    PREFS.write_text(json.dumps(cur))
+    return jsonify(cur)
+
+
 @app.post("/api/locate")
 def relocate():
     """Ask macOS for the location again (e.g. after you allowed StarLock in System Settings)."""
@@ -246,9 +285,11 @@ def run_job(job, args):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for line in proc.stdout:
         job["log"].append(line.rstrip("\n"))
-        m = re.search(r"frame (\d+)/(\d+)", line)
+        m = re.search(r"frame (\d+)/(\d+)(?:\s+motion = \(([-+\d.]+), ([-+\d.]+)\))?", line)
         if m:
             job["progress"] = int(m.group(1)) / int(m.group(2))
+            if m.group(3):                           # where the stars are so far: drawn live by the UI
+                job["live"].append([int(m.group(1)), float(m.group(3)), float(m.group(4))])
     proc.wait()
     if proc.returncode != 0:
         job.update(status="error", error=(job["log"] or ["drift.py failed"])[-1])
@@ -277,7 +318,7 @@ def start_run():
     jid = uuid.uuid4().hex[:8]
     d = RUNS / jid
     d.mkdir(parents=True)
-    job = dict(id=jid, kind=q["kind"], dir=d, status="running", progress=0.0, log=[], info=info,
+    job = dict(id=jid, kind=q["kind"], dir=d, status="running", progress=0.0, log=[], live=[], info=info,
                folder=q["folder"], star=q["star"], west=q.get("west"), scale=q.get("scale"), result=None)
     jobs[jid] = job
     threading.Thread(target=run_job, args=(job, args), daemon=True).start()

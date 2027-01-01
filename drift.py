@@ -129,7 +129,7 @@ def track(images, ts, roi):
         pos.append(key_pos + off + (rx, ry))
         errs.append(err)
         prev = img
-        if i % 50 == 0:
+        if i % 10 == 0:                      # progress line (StarLock draws the path live from these)
             print(f"  frame {i}/{len(ts)}  motion = ({pos[-1][0]:+.2f}, {pos[-1][1]:+.2f}) px")
     return np.array(pos), np.array(errs), switches
 
